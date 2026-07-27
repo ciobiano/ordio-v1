@@ -28,10 +28,11 @@ describe('SplashScreen', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('shows OnboardingCarousel when user is not signed in', () => {
+  it('shows the single-screen onboarding pitch when user is not signed in', () => {
     (useAuth as Mock).mockReturnValue({ isLoaded: true, isSignedIn: false });
-    const { getByTestId } = render(<SplashScreen />);
-    expect(getByTestId('carousel-container')).toBeInTheDocument();
+    const { getByRole, getByText } = render(<SplashScreen />);
+    expect(getByText(/record\. transcribe\. share\./i)).toBeInTheDocument();
+    expect(getByRole('button', { name: /get started/i })).toBeInTheDocument();
   });
 
   it('shows SlideToContinue when user is signed in', () => {
@@ -40,7 +41,7 @@ describe('SplashScreen', () => {
     expect(getByTestId('slide-track')).toBeInTheDocument();
   });
 
-  it('calls openSignUp when CTA is clicked in carousel', () => {
+  it('calls openSignUp when the onboarding CTA is clicked', () => {
     const openSignUp = vi.fn();
     (useAuth as Mock).mockReturnValue({ isLoaded: true, isSignedIn: false });
     (useClerk as Mock).mockReturnValue({ openSignUp });
