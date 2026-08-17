@@ -1,3 +1,4 @@
+export * from './backgroundUpload';
 export * from './credits';
 export * from './time';
 export * from './waveform';

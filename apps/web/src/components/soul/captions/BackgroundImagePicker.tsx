@@ -82,7 +82,7 @@ export function BackgroundImagePicker({ onLocked }: BackgroundImagePickerProps) 
       });
       if (!res.ok) throw new Error('Upload failed');
       const { storageId } = (await res.json()) as { storageId: string };
-      const assetId = await uploadBackground({
+      const result = await uploadBackground({
         storageId: storageId as GenericId<'_storage'>,
         // Not the raw filename: iOS hands over things like
         // `CFNetworkDownload_34hlmZ.tmp` for anything routed through the Files
@@ -91,7 +91,13 @@ export function BackgroundImagePicker({ onLocked }: BackgroundImagePickerProps) 
         mediaType: 'image',
         sizeBytes: file.size,
       });
-      setStyle({ background: { type: 'image', source: 'custom', assetId } });
+      // A rejection comes back as a value, not a throw — that is what lets the
+      // server commit its cleanup of the already-stored blob.
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setStyle({ background: { type: 'image', source: 'custom', assetId: result.assetId } });
       toast.success('Background added');
     } catch (err) {
       console.error('[BackgroundImagePicker]', err);

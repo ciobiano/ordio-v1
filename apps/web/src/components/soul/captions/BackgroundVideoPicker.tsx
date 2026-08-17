@@ -84,7 +84,7 @@ export function BackgroundVideoPicker({ onLocked }: BackgroundVideoPickerProps) 
       if (!res.ok) throw new Error('Upload failed');
       const { storageId } = (await res.json()) as { storageId: string };
       setUploadProgress(95);
-      const assetId = await uploadBackground({
+      const result = await uploadBackground({
         storageId: storageId as GenericId<'_storage'>,
         // See the note in BackgroundImagePicker — iOS temp handles are not
         // labels.
@@ -93,8 +93,14 @@ export function BackgroundVideoPicker({ onLocked }: BackgroundVideoPickerProps) 
         durationSec,
         sizeBytes: blob.size,
       });
+      // See the note in BackgroundImagePicker — a rejection is a return value,
+      // so the server's cleanup of the stored blob commits.
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
       setUploadProgress(100);
-      setStyle({ background: { type: 'video', source: 'custom', assetId } });
+      setStyle({ background: { type: 'video', source: 'custom', assetId: result.assetId } });
       toast.success('Background added');
     } catch (err) {
       console.error('[BackgroundVideoPicker]', err);
