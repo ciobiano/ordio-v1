@@ -42,11 +42,10 @@ const TOOLS: { id: ToolId; Glyph: typeof StyleGlyph }[] = [
 interface ToolStripProps {
   tool: ToolId;
   open: boolean;
-  disabled: boolean;
   onToggle: (tool: ToolId) => void;
 }
 
-export function ToolStrip({ tool, open, disabled, onToggle }: ToolStripProps) {
+export function ToolStrip({ tool, open, onToggle }: ToolStripProps) {
   const stripRef = useRef<HTMLDivElement>(null);
 
   /* Up and down walk the strip, because the strip is vertical. Roving focus
@@ -78,7 +77,6 @@ export function ToolStrip({ tool, open, disabled, onToggle }: ToolStripProps) {
           <button
             key={id}
             type="button"
-            disabled={disabled}
             aria-expanded={isOpen}
             aria-label={TOOL_COPY[id].title}
             title={`${TOOL_COPY[id].title} — ${TOOL_COPY[id].hint}`}

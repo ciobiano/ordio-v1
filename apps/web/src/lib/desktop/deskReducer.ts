@@ -90,7 +90,6 @@ export function deskReducer(store: DeskStore, action: DeskAction): DeskStore {
       return {
         state: {
           ...s,
-          leftMode: 'transcript',
           clipId: action.clipId,
           clipName: action.clipName,
           lines: action.lines,
@@ -109,7 +108,7 @@ export function deskReducer(store: DeskStore, action: DeskAction): DeskStore {
 
     case 'clearClip':
       return {
-        state: { ...INITIAL_DESK_STATE, leftMode: 'media' },
+        state: INITIAL_DESK_STATE,
         history: INITIAL_DESK_HISTORY,
       };
 

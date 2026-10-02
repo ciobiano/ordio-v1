@@ -1,32 +1,23 @@
 'use client';
 
 /**
- * The morphing left column.
+ * The editor's left column: the open clip's transcript.
  *
- * One surface, two states: `media` (record, upload, saved clips) and
- * `transcript` (the chosen clip's words). Choosing a clip morphs media →
- * transcript; clearing it morphs back. This is a state machine on one column,
- * not two components competing for a slot — which is why the animation is keyed
- * on `mode` and the header is shared.
+ * It used to morph between two states — media (record, upload, saved clips)
+ * with no clip open, transcript with one. The Dial screen took over the
+ * no-clip state, so the editor and this column only exist once there is a
+ * clip, and the column is only ever the transcript. The back arrow returns to
+ * the Dial screen, where record, upload and the clips list now live.
  */
 
-import { cn } from '@/lib/utils';
 import { CollapseButton, CollapsedStrip } from './PanelCollapse';
-import type { DeskLine, LeftMode } from '@/lib/desktop/deskState';
-import { MediaPane } from './MediaPane';
+import type { DeskLine } from '@/lib/desktop/deskState';
 import { TranscriptPane } from './TranscriptPane';
 
 interface LeftPanelProps {
-  mode: LeftMode;
   clipName: string | null;
   collapsed: boolean;
   onToggleCollapse: () => void;
-  /* media */
-  onRecord: () => void;
-  onUpload: () => void;
-  onOpenSettings: () => void;
-  onSelectClip: (sessionId: string, name: string, durationMs: number) => void;
-  /* transcript */
   onClearClip: () => void;
   lines: DeskLine[];
   selRow: number;
@@ -55,16 +46,12 @@ interface LeftPanelProps {
 }
 
 export function LeftPanel({
-  mode,
   clipName,
   collapsed,
   onToggleCollapse,
   ...rest
 }: LeftPanelProps) {
-  const isTranscript = mode === 'transcript';
-  /* The strip names whichever state the column is in, so expanding it holds
-     no surprise about what comes back. */
-  const title = isTranscript ? 'Transcript' : 'Media';
+  const title = 'Transcript';
 
   if (collapsed) {
     return (
@@ -80,12 +67,13 @@ export function LeftPanel({
         <CollapseButton side="left" label="Hide panel" onClick={onToggleCollapse} />
       </div>
 
-      {isTranscript && clipName && (
+      {clipName && (
         <div className="flex flex-none items-center gap-2 border-b border-[var(--border-hairline)] px-4 py-2">
           <button
             type="button"
             onClick={rest.onClearClip}
             title="Back to your clips"
+            aria-label="Back to your clips"
             className="flex size-6 flex-none cursor-pointer items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors duration-[var(--dur-tap)] hover:bg-[var(--ord-paper)]/8 hover:text-[var(--ord-paper)]"
           >
             ←
@@ -96,47 +84,33 @@ export function LeftPanel({
         </div>
       )}
 
-      {/* Keyed so the pane genuinely re-enters on morph rather than
-          swapping children under a stable node with no transition. */}
-      <div
-        key={mode}
-        className={cn('ord-animate-fade flex min-h-0 flex-1 flex-col')}
-      >
-        {isTranscript ? (
-          <TranscriptPane
-            lines={rest.lines}
-            selRow={rest.selRow}
-            cursor={rest.cursor}
-            accents={rest.accents}
-            t={rest.t}
-            findOpen={rest.findOpen}
-            findText={rest.findText}
-            replaceWith={rest.replaceWith}
-            copied={rest.copied}
-            onSelectRow={rest.onSelectRow}
-            onSetCursor={rest.onSetCursor}
-            onToggleAccent={rest.onToggleAccent}
-            onToggleFind={rest.onToggleFind}
-            onFindText={rest.onFindText}
-            onReplaceWith={rest.onReplaceWith}
-            onReplaceAll={rest.onReplaceAll}
-            onAutoHighlight={rest.onAutoHighlight}
-            onSplit={rest.onSplit}
-            onMerge={rest.onMerge}
-            onDelete={rest.onDelete}
-            onCopy={rest.onCopy}
-            editing={rest.editing}
-            onBeginEdit={rest.onBeginEdit}
-            onCommitEdit={rest.onCommitEdit}
-          />
-        ) : (
-          <MediaPane
-            onRecord={rest.onRecord}
-            onUpload={rest.onUpload}
-            onOpenSettings={rest.onOpenSettings}
-            onSelectClip={rest.onSelectClip}
-          />
-        )}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <TranscriptPane
+          lines={rest.lines}
+          selRow={rest.selRow}
+          cursor={rest.cursor}
+          accents={rest.accents}
+          t={rest.t}
+          findOpen={rest.findOpen}
+          findText={rest.findText}
+          replaceWith={rest.replaceWith}
+          copied={rest.copied}
+          onSelectRow={rest.onSelectRow}
+          onSetCursor={rest.onSetCursor}
+          onToggleAccent={rest.onToggleAccent}
+          onToggleFind={rest.onToggleFind}
+          onFindText={rest.onFindText}
+          onReplaceWith={rest.onReplaceWith}
+          onReplaceAll={rest.onReplaceAll}
+          onAutoHighlight={rest.onAutoHighlight}
+          onSplit={rest.onSplit}
+          onMerge={rest.onMerge}
+          onDelete={rest.onDelete}
+          onCopy={rest.onCopy}
+          editing={rest.editing}
+          onBeginEdit={rest.onBeginEdit}
+          onCommitEdit={rest.onCommitEdit}
+        />
       </div>
     </aside>
   );

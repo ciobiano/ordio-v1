@@ -23,8 +23,6 @@ import { RedoGlyph, SearchGlyph, UndoGlyph } from './DeskIcons';
 interface DeskTopBarProps {
   clipName: string | null;
   format: FormatId;
-  /** The ratio control only means something once there is a clip to frame. */
-  canReframe: boolean;
   canUndo: boolean;
   canRedo: boolean;
   canExport: boolean;
@@ -45,7 +43,6 @@ const roundBtn =
 export function DeskTopBar({
   clipName,
   format,
-  canReframe,
   canUndo,
   canRedo,
   canExport,
@@ -86,34 +83,32 @@ export function DeskTopBar({
         </nav>
       </div>
 
-      {canReframe && (
-        <div
-          role="radiogroup"
-          aria-label="Aspect ratio"
-          className="flex h-10 flex-none gap-1 rounded-[14px] bg-[var(--ord-paper)]/6 p-1"
-        >
-          {FORMATS.map((f) => {
-            const on = f.id === format;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => onFormat(f.id)}
-                className={cn(
-                  'w-14.5 cursor-pointer rounded-[10px] border-0 font-[family-name:var(--font-mono)] text-xs transition-colors duration-[var(--dur-tap)]',
-                  on
-                    ? 'bg-[var(--ord-paper)] font-medium text-[var(--ord-ink)]'
-                    : 'bg-transparent text-[var(--text-body)] hover:text-[var(--ord-paper)]'
-                )}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div
+        role="radiogroup"
+        aria-label="Aspect ratio"
+        className="flex h-10 flex-none gap-1 rounded-[14px] bg-[var(--ord-paper)]/6 p-1"
+      >
+        {FORMATS.map((f) => {
+          const on = f.id === format;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onFormat(f.id)}
+              className={cn(
+                'w-14.5 cursor-pointer rounded-[10px] border-0 font-[family-name:var(--font-mono)] text-xs transition-colors duration-[var(--dur-tap)]',
+                on
+                  ? 'bg-[var(--ord-paper)] font-medium text-[var(--ord-ink)]'
+                  : 'bg-transparent text-[var(--text-body)] hover:text-[var(--ord-paper)]'
+              )}
+            >
+              {f.label}
+            </button>
+          );
+        })}
+      </div>
 
       <div className="flex flex-1 items-center justify-end gap-2">
         <button type="button" onClick={onSearch} aria-label="Search actions" title="Search actions · ⌘K" className={roundBtn}>

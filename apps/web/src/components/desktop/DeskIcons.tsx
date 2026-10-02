@@ -138,20 +138,6 @@ export const DirectorGlyph = (p: GlyphProps) => (
 
 /* ─── Media ─── */
 
-export const MicGlyph = (p: GlyphProps) => (
-  <Svg {...p}>
-    <rect x="9" y="3" width="6" height="11" rx="3" />
-    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-  </Svg>
-);
-
-export const UploadGlyph = (p: GlyphProps) => (
-  <Svg {...p}>
-    <path d="M12 16V4M8 8l4-4 4 4" />
-    <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-  </Svg>
-);
-
 export const ClipGlyph = (p: GlyphProps) => (
   <Svg {...p}>
     <path d="M5 8v8M9 5v14M13 8v8M17 10v4M21 7v10" />

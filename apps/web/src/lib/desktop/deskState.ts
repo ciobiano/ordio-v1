@@ -1,13 +1,13 @@
 /**
  * Desktop editor state shape and initial value.
  *
- * Two departures from the design's own `state = {}`:
+ * One departure from the design's own `state = {}`: `pro`, `lockKey` and
+ * `watermark` are gone. Locks were dropped with the free pivot, and the
+ * watermark is permanent attribution, not a setting.
  *
- * 1. `leftMode` is new. The design fixed the left column to the transcript and
- *    put Media in the inspector rail; here one column morphs media → transcript
- *    when a clip is chosen. See memory/project_desk_left_panel_morphs.md.
- * 2. `pro`, `lockKey` and `watermark` are gone. Locks were dropped with the
- *    free pivot, and the watermark is permanent attribution, not a setting.
+ * (`leftMode` — the left column morphing media → transcript — went with the
+ * Dial screen: with no clip open the desk is the capture screen, not the
+ * editor, so the column only ever showed the transcript.)
  */
 
 import type { Word } from '@Ordio/shared';
@@ -15,8 +15,7 @@ import type { BreakMode, BreakQuantity } from '@Ordio/engine/captions/breaks';
 import type { AnimId, FormatId, SafeId, ToolId, VisualId } from './deskCatalog';
 import type { BedClip } from '@/lib/audio/bedGeometry';
 
-export type LeftMode = 'media' | 'transcript';
-export type SheetId = 'export' | 'shortcuts' | 'palette' | 'settings' | null;
+export type SheetId = 'export' | 'shortcuts' | 'palette' | 'settings' | 'clips' | null;
 export type StyleTab = 'animation' | 'type' | 'colour' | 'layout';
 
 export interface DeskLine {
@@ -27,7 +26,6 @@ export interface DeskLine {
 
 export interface DeskState {
   /* Shell */
-  leftMode: LeftMode;
   /* Collapse is chrome, not document state — deliberately outside Snapshot so
      undo never reopens a panel you closed. */
   leftCollapsed: boolean;
@@ -139,7 +137,6 @@ export interface DeskState {
 }
 
 export const INITIAL_DESK_STATE: DeskState = {
-  leftMode: 'media',
   leftCollapsed: false,
   /* Closed on arrival: nothing is loaded, so there is nothing to style. */
   toolOpen: false,

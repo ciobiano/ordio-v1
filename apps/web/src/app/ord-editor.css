@@ -211,69 +211,27 @@
   }
 }
 
-/* ─── The transport ───
-   One bar, five states. The capture dock and the playback transport are the
-   same strip of screen morphing, not two bars taking turns — putting the dock
-   inside the stage instead is what left this sitting below it permanently
-   disabled. Height is the whole morph: a dock button needs room for its
-   label, playback does not. */
+/* ── Transport ────────────────────────────────────────────────
+   Playback only. It was one bar with five states — capture dock while
+   recording, transport once a clip existed — until the Dial screen took
+   the capture half: the editor now only exists once there is a clip. */
 .ord-transport {
   flex: none;
-  height: 88px;
-  display: flex;
-  align-items: center;
-  gap: var(--pad-card);
-  padding: 0 24px;
-  transition: height var(--dur-snap) var(--ease-snap);
-}
-
-.ord-transport[data-mode='playback'] {
   height: 96px;
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
   gap: 10px;
+  padding: 0 24px;
 }
 
 /* In the stacked playback bar the scrubber is a row, not a stretching cell. */
-.ord-transport[data-mode='playback'] .ord-scrub {
+.ord-transport .ord-scrub {
   flex: none;
 }
 
-/* Idle has no take, so the bar has nothing to control. Absent, not disabled:
-   a greyed-out bar claims the controls exist but are unavailable, and here
-   they do not exist yet. Its presence is itself the signal that you have
-   something to work with. */
-.ord-transport.is-idle {
-  height: 0;
-  overflow: hidden;
-}
-
-/* Processing fill. The width is a continuously changing value, so it arrives
-   as a custom property rather than an inline width — same contract as the
-   scrubber above. */
-.ord-progress-fill {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: var(--ord-progress-pct, 0%);
-  border-radius: var(--r-pill);
-  background: var(--ord-paper);
-  transition: width var(--dur-snap) linear;
-}
-
-@keyframes ord-eq {
-  0%,
-  100% {
-    transform: scaleY(0.35);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ord-transport,
   .ord-toolpanel {
     transition: none;
     animation: none;

@@ -11,10 +11,11 @@
  * every seek goes through it — and the capture phase is derived by the same
  * pure function mobile uses, never re-implemented here.
  *
- * The stage in the middle morphs. Before a clip exists it is the capture
- * surface (orb, captions, progress); once one does it is the preview canvas.
- * Everything around it — top bar, clips list, tool strip, timeline — stays
- * mounted throughout, because all of it is still true while you record.
+ * Before a clip exists the desk is the capture screen — the "Dial" design:
+ * a greeting and recent takes beside the record dial, widening to the whole
+ * window for the take. The editor chrome (top bar, transcript, stage, tools,
+ * timeline) mounts once there is a clip, because until then every part of it
+ * had nothing to show. Sheets and upload dialogs are shared by both.
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -42,7 +43,7 @@ import { INITIAL_DESK_STATE, type DeskState } from '@/lib/desktop/deskState';
 import { DeskTopBar } from './DeskTopBar';
 import { LeftPanel } from './LeftPanel';
 import { PlayerStage } from './PlayerStage';
-import { DeskCaptureStage } from './stage/DeskCaptureStage';
+import { DeskCaptureScreen } from './capture/DeskCaptureScreen';
 import { DeskTransport } from './DeskTransport';
 import { ToolStrip } from './tools/ToolStrip';
 import { ToolPanel } from './tools/ToolPanel';
@@ -57,6 +58,7 @@ import {
   DeskProcessingAlert,
 } from './sheets/DeskUploadSheets';
 import { ShortcutsSheet } from './sheets/ShortcutsSheet';
+import { DeskClipsSheet } from './sheets/DeskClipsSheet';
 import { CommandPalette, type PaletteAction } from './sheets/CommandPalette';
 import { TOOL_COPY, type ToolId } from '@/lib/desktop/deskCatalog';
 
@@ -115,7 +117,8 @@ export function DeskShell() {
 
   const [recordingSubPhase, setRecordingSubPhase] =
     useState<RecordingSubPhase>('recording');
-  const [elapsed, setElapsed] = useState(0);
+  /* Bumped whenever a take is thrown away, so the record clock restarts. */
+  const [takeId, setTakeId] = useState(0);
 
   const capturePhase: CapturePhase = deriveCapturePhase({
     currentState: flow.currentState,
@@ -123,23 +126,9 @@ export function DeskShell() {
     isPaused: flow.recorder.isPaused,
   });
 
-  /* A clip beats any capture phase: once one is loaded the stage is the
+  /* A clip beats any capture phase: once one is loaded the desk is the
      editor, even if a stale phase were still sitting in the store. */
   const editing = state.clipId !== null;
-  const stagePhase: CapturePhase | null = editing ? null : capturePhase;
-
-  /* Elapsed time is the desk's own readout — mobile shows none, but a desktop
-     recording session is long enough that "how long have I been talking" is a
-     real question. Runs only while the recorder does. */
-  useEffect(() => {
-    if (capturePhase !== 'recording') return;
-    const id = window.setInterval(() => setElapsed((n) => n + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [capturePhase]);
-
-  useEffect(() => {
-    if (flow.currentState === 'idle') setElapsed(0);
-  }, [flow.currentState]);
 
   /* ── The music bed ────────────────────────────────────────────────
      Peaks live here rather than in desk state: they are derived from the
@@ -195,7 +184,6 @@ export function DeskShell() {
     pressActive.current = true;
     pressStartedAt.current = Date.now();
     setRecordingSubPhase('recording');
-    setElapsed(0);
     void flow.handleStartRecording();
   }, [capturePhase, flow]);
 
@@ -213,16 +201,30 @@ export function DeskShell() {
   }, [handleGoReady]);
 
   const handleCancelCapture = useCallback(() => {
+    pressActive.current = false;
     setRecordingSubPhase('recording');
-    setElapsed(0);
+    setTakeId((id) => id + 1);
     flow.handleReset();
   }, [flow]);
 
   const handleRestartCapture = useCallback(() => {
+    pressActive.current = false;
     setRecordingSubPhase('recording');
-    setElapsed(0);
+    setTakeId((id) => id + 1);
     void flow.handleRestart();
   }, [flow]);
+
+  const selectSavedClip = useCallback(
+    (clipId: string, clipName: string, durationMs: number) =>
+      dispatch({
+        type: 'selectClip',
+        clipId,
+        clipName,
+        lines: [],
+        duration: durationMs / 1000,
+      }),
+    []
+  );
 
   /* ── Transcript ──────────────────────────────────────────────────── */
 
@@ -508,197 +510,13 @@ export function DeskShell() {
     state.safeShow,
   ]);
 
-  return (
-    <div data-ord className="ord-shell">
-      <DeskTopBar
-        clipName={state.clipName}
-        format={state.format}
-        canReframe={editing}
-        canUndo={history.past.length > 0}
-        canRedo={history.future.length > 0}
-        canExport={words.length > 0}
-        onFormat={(format) => patch({ format })}
-        onClips={() => dispatch({ type: 'clearClip' })}
-        onSearch={() => patch({ sheet: 'palette' })}
-        onUndo={() => dispatch({ type: 'undo' })}
-        onRedo={() => dispatch({ type: 'redo' })}
-        onExport={() => patch({ sheet: 'export' })}
-      />
-
-      <div className="ord-workrow">
-        <LeftPanel
-          mode={state.leftMode}
-          clipName={state.clipName}
-          /* Record and Upload are the two ways in, and they live here — the
-             capture stage carries no duplicate of them. */
-          onRecord={handlePressStart}
-          onUpload={() => flow.fileInputRef.current?.click()}
-          onOpenSettings={() => patch({ sheet: 'settings' })}
-          onSelectClip={(clipId, clipName, durationMs) =>
-            dispatch({
-              type: 'selectClip',
-              clipId,
-              clipName,
-              lines: [],
-              duration: durationMs / 1000,
-            })
-          }
-          onClearClip={() => dispatch({ type: 'clearClip' })}
-          lines={state.lines}
-          selRow={state.selRow}
-          cursor={state.cursor}
-          accents={state.accents}
-          t={t}
-          findOpen={state.findOpen}
-          findText={state.findText}
-          replaceWith={state.replaceWith}
-          copied={state.copied}
-          onSelectRow={(selRow) => {
-            patch({ selRow, cursor: null, editing: null });
-            const line = state.lines[selRow];
-            if (line) seek(line.start);
-          }}
-          onSetCursor={(cursor) => patch({ cursor })}
-          onToggleAccent={(index) => dispatch({ type: 'toggleAccent', index })}
-          onToggleFind={() => patch({ findOpen: !state.findOpen })}
-          onFindText={(findText) => patch({ findText })}
-          onReplaceWith={(replaceWith) => patch({ replaceWith })}
-          onReplaceAll={() => dispatch({ type: 'replaceAll' })}
-          onAutoHighlight={autoHighlight}
-          onSplit={() => dispatch({ type: 'splitRow' })}
-          onMerge={(direction) => dispatch({ type: 'mergeRow', direction })}
-          onCopy={handleCopy}
-          onDelete={() => dispatch({ type: 'deleteRow', row: state.selRow })}
-          editing={state.editing}
-          onBeginEdit={(editing) => patch({ editing })}
-          onCommitEdit={(index, text) => {
-            dispatch({ type: 'editWord', row: state.selRow, index, text });
-            patch({ editing: null });
-          }}
-          collapsed={state.leftCollapsed}
-          onToggleCollapse={() => patch({ leftCollapsed: !state.leftCollapsed })}
-        />
-
-        <div className="ord-player">
-          {stagePhase === null ? (
-            <PlayerStage
-              state={state}
-              playback={playback}
-              onShowCaptions={() => patch({ capHidden: false })}
-              onLocked={flow.setUpgradeTarget}
-            />
-          ) : (
-            <DeskCaptureStage
-              phase={stagePhase}
-              audioLevel={flow.audioLevel}
-              isSpeaking={flow.isSpeaking}
-              micDenied={flow.micDenied}
-              startError={flow.startError}
-              canRecord={flow.capabilities.canRecord}
-              isStarting={flow.isStarting}
-              processingProgress={flow.processingProgress}
-              committedCaptionLines={flow.committedCaptionLines}
-              interimCaptionText={flow.interimCaptionText}
-              elapsedLabel={`${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`}
-              onPressStart={handlePressStart}
-              onPressEnd={handlePressEnd}
-            />
-          )}
-
-          <DeskTransport
-            phase={stagePhase}
-            processingProgress={flow.processingProgress}
-            onStop={handleGoReady}
-            onPause={flow.handlePauseRecording}
-            onResume={flow.handleResumeRecording}
-            onRestart={handleRestartCapture}
-            onProcess={flow.handleProceed}
-            onCancel={handleCancelCapture}
-            onOpenSettings={() => patch({ sheet: 'settings' })}
-            playing={playback.isPlaying}
-            t={t}
-            duration={duration}
-            safeShow={state.safeShow}
-            capHidden={state.capHidden}
-            onTogglePlay={togglePlay}
-            onSeek={seek}
-            onToggleSafe={() => patch({ safeShow: !state.safeShow })}
-            onToggleCaptions={() => patch({ capHidden: !state.capHidden })}
-          />
-
-          {/* The strip floats over the stage's right edge; the tool it opens
-              docks as its own card beside the stage (below). */}
-          <div className="ord-toolwrap">
-            <ToolStrip
-              tool={state.tool}
-              open={state.toolOpen && editing}
-              /* Nothing to style until there is a clip. */
-              disabled={!editing}
-              onToggle={toggleTool}
-            />
-          </div>
-        </div>
-
-        {state.toolOpen && editing && (
-          <ToolPanel
-            state={state}
-            words={words}
-            activeWordIndex={activeWordIndex}
-            pauses={pauses}
-            patch={patch}
-            onClose={() => patch({ toolOpen: false })}
-            onNudgeWord={nudgeWord}
-            onResync={resync}
-            onCutAllPauses={() => patch({ cutPauses: pauses.map((p) => p.at) }, true)}
-            onRemoveFillers={() =>
-              patch(
-                {
-                  lines: state.lines.map((line) => ({
-                    ...line,
-                    words: line.words.filter(
-                      (w) => !FILLERS.has(w.text.toLowerCase().replace(/[.,!?]/g, ''))
-                    ),
-                  })),
-                },
-                true
-              )
-            }
-            onResetTrim={() => patch({ trimIn: 0, trimOut: 0, cutPauses: [] }, true)}
-            onApplyTrim={trim.commit}
-            onLocked={flow.setUpgradeTarget}
-            hasPendingCuts={trim.hasPendingCuts}
-          />
-        )}
-      </div>
-
-      <TimelineDeck
-        lines={state.lines}
-        duration={duration}
-        t={t}
-        zoom={state.zoom}
-        selRow={state.selRow}
-        trimIn={state.trimIn}
-        trimOut={state.trimOut}
-        bed={state.bed}
-        bedSource={bedSource}
-        bedLoading={bedLoading}
-        onDropBed={handleDropBed}
-        onChangeBed={handleChangeBed}
-        onCommitBed={handleCommitBed}
-        onRemoveBed={handleRemoveBed}
-        onSeek={seek}
-        onSelectRow={(selRow) => {
-          patch({ selRow, cursor: null, editing: null });
-          const line = state.lines[selRow];
-          if (line) seek(line.start);
-        }}
-        onZoom={(delta) =>
-          patch({ zoom: Math.min(6, Math.max(1, state.zoom + delta)) })
-        }
-      />
-
-      {/* The one file input for the desk. The left panel's Upload opens it;
-          long files route themselves to the episode pipeline inside the flow. */}
+  /* Everything that floats over either layout: the one file input, the
+     sheets, the upload path's dialogs and the screen-reader announcements. */
+  const overlays = (
+    <>
+      {/* The one file input for the desk. "Upload a file" on the Dial screen
+          opens it; long files route themselves to the episode pipeline inside
+          the flow. */}
       <input
         ref={flow.fileInputRef}
         type="file"
@@ -720,6 +538,15 @@ export function DeskShell() {
           patch={patch}
           onClose={() => patch({ sheet: null, exStage: 'setup', exportPct: 0 })}
           onStart={() => patch({ exStage: 'running', exportPct: 0 })}
+        />
+      )}
+      {state.sheet === 'clips' && (
+        <DeskClipsSheet
+          onClose={() => patch({ sheet: null })}
+          onSelectClip={(clipId, clipName, durationMs) => {
+            patch({ sheet: null });
+            selectSavedClip(clipId, clipName, durationMs);
+          }}
         />
       )}
       {state.sheet === 'shortcuts' && (
@@ -794,6 +621,187 @@ export function DeskShell() {
         {capturePhase === 'ready' && 'Take captured, ready to process'}
         {capturePhase === 'processing' && 'Processing audio'}
       </div>
+    </>
+  );
+
+  if (!editing) {
+    return (
+      <div data-ord className="h-dvh overflow-auto">
+        <DeskCaptureScreen
+          phase={capturePhase}
+          takeId={takeId}
+          audioLevel={flow.audioLevel}
+          isSpeaking={flow.isSpeaking}
+          micDenied={flow.micDenied}
+          startError={flow.startError}
+          canRecord={flow.capabilities.canRecord}
+          isStarting={flow.isStarting}
+          processingProgress={flow.processingProgress}
+          committedCaptionLines={flow.committedCaptionLines}
+          interimCaptionText={flow.interimCaptionText}
+          onPressStart={handlePressStart}
+          onPressEnd={handlePressEnd}
+          onStop={handleGoReady}
+          onPause={flow.handlePauseRecording}
+          onResume={flow.handleResumeRecording}
+          onRestart={handleRestartCapture}
+          onProcess={flow.handleProceed}
+          onCancel={handleCancelCapture}
+          onUpload={() => flow.fileInputRef.current?.click()}
+          onOpenSettings={() => patch({ sheet: 'settings' })}
+          onSelectClip={selectSavedClip}
+          onAllClips={() => patch({ sheet: 'clips' })}
+        />
+        {overlays}
+      </div>
+    );
+  }
+
+  return (
+    <div data-ord className="ord-shell">
+      <DeskTopBar
+        clipName={state.clipName}
+        format={state.format}
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        canExport={words.length > 0}
+        onFormat={(format) => patch({ format })}
+        onClips={() => dispatch({ type: 'clearClip' })}
+        onSearch={() => patch({ sheet: 'palette' })}
+        onUndo={() => dispatch({ type: 'undo' })}
+        onRedo={() => dispatch({ type: 'redo' })}
+        onExport={() => patch({ sheet: 'export' })}
+      />
+
+      <div className="ord-workrow">
+        <LeftPanel
+          clipName={state.clipName}
+          onClearClip={() => dispatch({ type: 'clearClip' })}
+          lines={state.lines}
+          selRow={state.selRow}
+          cursor={state.cursor}
+          accents={state.accents}
+          t={t}
+          findOpen={state.findOpen}
+          findText={state.findText}
+          replaceWith={state.replaceWith}
+          copied={state.copied}
+          onSelectRow={(selRow) => {
+            patch({ selRow, cursor: null, editing: null });
+            const line = state.lines[selRow];
+            if (line) seek(line.start);
+          }}
+          onSetCursor={(cursor) => patch({ cursor })}
+          onToggleAccent={(index) => dispatch({ type: 'toggleAccent', index })}
+          onToggleFind={() => patch({ findOpen: !state.findOpen })}
+          onFindText={(findText) => patch({ findText })}
+          onReplaceWith={(replaceWith) => patch({ replaceWith })}
+          onReplaceAll={() => dispatch({ type: 'replaceAll' })}
+          onAutoHighlight={autoHighlight}
+          onSplit={() => dispatch({ type: 'splitRow' })}
+          onMerge={(direction) => dispatch({ type: 'mergeRow', direction })}
+          onCopy={handleCopy}
+          onDelete={() => dispatch({ type: 'deleteRow', row: state.selRow })}
+          editing={state.editing}
+          onBeginEdit={(editing) => patch({ editing })}
+          onCommitEdit={(index, text) => {
+            dispatch({ type: 'editWord', row: state.selRow, index, text });
+            patch({ editing: null });
+          }}
+          collapsed={state.leftCollapsed}
+          onToggleCollapse={() => patch({ leftCollapsed: !state.leftCollapsed })}
+        />
+
+        <div className="ord-player">
+          <PlayerStage
+            state={state}
+            playback={playback}
+            onShowCaptions={() => patch({ capHidden: false })}
+            onLocked={flow.setUpgradeTarget}
+          />
+
+          <DeskTransport
+            playing={playback.isPlaying}
+            t={t}
+            duration={duration}
+            safeShow={state.safeShow}
+            capHidden={state.capHidden}
+            onTogglePlay={togglePlay}
+            onSeek={seek}
+            onToggleSafe={() => patch({ safeShow: !state.safeShow })}
+            onToggleCaptions={() => patch({ capHidden: !state.capHidden })}
+          />
+
+          {/* The strip floats over the stage's right edge; the tool it opens
+              docks as its own card beside the stage (below). */}
+          <div className="ord-toolwrap">
+            <ToolStrip
+              tool={state.tool}
+              open={state.toolOpen}
+              onToggle={toggleTool}
+            />
+          </div>
+        </div>
+
+        {state.toolOpen && (
+          <ToolPanel
+            state={state}
+            words={words}
+            activeWordIndex={activeWordIndex}
+            pauses={pauses}
+            patch={patch}
+            onClose={() => patch({ toolOpen: false })}
+            onNudgeWord={nudgeWord}
+            onResync={resync}
+            onCutAllPauses={() => patch({ cutPauses: pauses.map((p) => p.at) }, true)}
+            onRemoveFillers={() =>
+              patch(
+                {
+                  lines: state.lines.map((line) => ({
+                    ...line,
+                    words: line.words.filter(
+                      (w) => !FILLERS.has(w.text.toLowerCase().replace(/[.,!?]/g, ''))
+                    ),
+                  })),
+                },
+                true
+              )
+            }
+            onResetTrim={() => patch({ trimIn: 0, trimOut: 0, cutPauses: [] }, true)}
+            onApplyTrim={trim.commit}
+            onLocked={flow.setUpgradeTarget}
+            hasPendingCuts={trim.hasPendingCuts}
+          />
+        )}
+      </div>
+
+      <TimelineDeck
+        lines={state.lines}
+        duration={duration}
+        t={t}
+        zoom={state.zoom}
+        selRow={state.selRow}
+        trimIn={state.trimIn}
+        trimOut={state.trimOut}
+        bed={state.bed}
+        bedSource={bedSource}
+        bedLoading={bedLoading}
+        onDropBed={handleDropBed}
+        onChangeBed={handleChangeBed}
+        onCommitBed={handleCommitBed}
+        onRemoveBed={handleRemoveBed}
+        onSeek={seek}
+        onSelectRow={(selRow) => {
+          patch({ selRow, cursor: null, editing: null });
+          const line = state.lines[selRow];
+          if (line) seek(line.start);
+        }}
+        onZoom={(delta) =>
+          patch({ zoom: Math.min(6, Math.max(1, state.zoom + delta)) })
+        }
+      />
+
+      {overlays}
     </div>
   );
 }

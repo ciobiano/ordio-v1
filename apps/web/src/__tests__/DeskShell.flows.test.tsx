@@ -81,9 +81,9 @@ vi.mock('@/hooks/auth/useFeatureGates', () => ({
 vi.mock('@/hooks/clips/useClipPicker', () => ({
   useClipPicker: () => ({ pick: vi.fn(), pickingIndex: null, busy: false }),
 }));
-/* Saved clips the media pane will list. Mutable so a test can put one there
+/* Saved clips the idle screen will offer. Mutable so a test can put one there
    and click into the editor — several surfaces only exist once a clip is
-   loaded, and with none the desk is still on the capture stage. */
+   loaded, and with none the desk is still on the Dial screen. */
 const sessions: { id: string; name: string; durationMs: number }[] = [];
 
 vi.mock('convex/react', () => ({
@@ -105,17 +105,6 @@ vi.mock('@clerk/nextjs', () => ({
   useUser: () => ({ user: { firstName: 'Ralph', emailAddresses: [{ emailAddress: 'r@x.dev' }] } }),
   useClerk: () => ({ signOut: vi.fn(), openUserProfile: vi.fn() }),
 }));
-/* The orb is a WebGL-ish canvas shader; jsdom has no use for it and it is not
-   what these tests are about. Kept as a button so the press path still works. */
-vi.mock('@/components/media/orb/Orb', () => ({
-  Orb: ({ onPressStart, ariaLabel }: { onPressStart?: () => void; ariaLabel?: string }) =>
-    onPressStart ? (
-      <button type="button" aria-label={ariaLabel} onPointerDown={onPressStart} />
-    ) : (
-      <div aria-label={ariaLabel} />
-    ),
-}));
-
 import { DeskShell } from '@/components/desktop/DeskShell';
 import { useDirectorStore } from '@/stores';
 import { OrdioError } from '@/lib/errors/OrdioError';
@@ -143,9 +132,26 @@ function renderEditing() {
 describe('DeskShell — bringing audio in', () => {
   beforeEach(reset);
 
-  it('starts recording when Record in the left panel is pressed', () => {
+  it('starts recording when the dial is pressed', () => {
     render(<DeskShell />);
-    fireEvent.click(screen.getByRole('button', { name: /^Record/i }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Start recording' }));
+    expect(flow.handleStartRecording).toHaveBeenCalledTimes(1);
+  });
+
+  /* The take starts on pointerdown so a held press can finish on release.
+     A keyboard press never sends one — it only fires click — so without its
+     own path the dial was unreachable from the keyboard. */
+  it('starts recording from the keyboard too', () => {
+    render(<DeskShell />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start recording' }), { detail: 0 });
+    expect(flow.handleStartRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start twice when a pointer press is followed by its click', () => {
+    render(<DeskShell />);
+    const dial = screen.getByRole('button', { name: 'Start recording' });
+    fireEvent.pointerDown(dial);
+    fireEvent.click(dial, { detail: 1 });
     expect(flow.handleStartRecording).toHaveBeenCalledTimes(1);
   });
 
@@ -180,6 +186,43 @@ describe('DeskShell — bringing audio in', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
     expect(flow.setStagedFile).toHaveBeenCalledWith(null);
     expect(flow.handleFileConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeskShell — the idle screen', () => {
+  beforeEach(reset);
+
+  it('tells a first-time visitor what Ordio does', () => {
+    render(<DeskShell />);
+    expect(screen.getByRole('heading', { name: /Say it out loud/ })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Recent clips' })).toBeNull();
+  });
+
+  it('greets a returning visitor by name and offers their newest takes', () => {
+    sessions.push({ id: 'clip-1', name: 'Take one', durationMs: 30_000 });
+    render(<DeskShell />);
+    expect(screen.getByRole('heading', { name: /Good (morning|afternoon|evening), Ralph\./ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Take one/ })).toBeInTheDocument();
+  });
+
+  /* The editor is the clip's, so it only exists once one is open. */
+  it('opens the editor when a recent take is chosen', () => {
+    renderEditing();
+    expect(screen.getByRole('button', { name: 'Back to your clips' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start recording' })).toBeNull();
+  });
+
+  it('lists every take from All clips', () => {
+    sessions.push({ id: 'clip-1', name: 'Take one', durationMs: 30_000 });
+    render(<DeskShell />);
+    fireEvent.click(screen.getByRole('button', { name: /All clips/ }));
+    expect(screen.getByRole('dialog', { name: 'All clips' })).toBeInTheDocument();
+  });
+
+  it('returns to the idle screen from the editor', () => {
+    renderEditing();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your clips' }));
+    expect(screen.getByRole('button', { name: 'Start recording' })).toBeInTheDocument();
   });
 });
 
@@ -253,7 +296,7 @@ describe('DeskShell — failures are visible', () => {
   });
 });
 
-describe('DeskShell — the transport follows the phase', () => {
+describe('DeskShell — the take controls follow the phase', () => {
   beforeEach(reset);
 
   it('has nothing to control while idle', () => {
@@ -332,7 +375,7 @@ describe('DeskShell — the account menu', () => {
 
   /* The desk had no way to reach the avatar picker, Manage Account or Sign
      Out: signing in was the last thing the app said about who you were. */
-  it('reaches the account menu from the top bar', () => {
+  it('reaches the account menu from the idle screen', () => {
     render(<DeskShell />);
     fireEvent.click(screen.getByRole('button', { name: /Open user menu/i }));
     expect(screen.getByText('Ralph')).toBeInTheDocument();
