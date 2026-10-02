@@ -80,9 +80,17 @@ describe('CaptureScreen idle dial', () => {
     expect(onStartRecording).toHaveBeenCalledTimes(1);
   });
 
-  it('offers upload on the idle sheet itself', () => {
-    render(<CaptureScreen {...baseProps} />);
-    expect(screen.getByRole('button', { name: 'Upload a file' })).toBeInTheDocument();
+  /* One sheet, the browser's. Ours used to open first and then hand off to
+     iOS Safari's own chooser, which asked the same question again. */
+  it('opens the native file picker straight from Upload a file', () => {
+    const fileInputRef = { current: null as HTMLInputElement | null };
+    const { container } = render(<CaptureScreen {...baseProps} fileInputRef={fileInputRef} />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const click = vi.spyOn(input, 'click').mockImplementation(() => {});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upload a file' }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Add a recording')).toBeNull();
   });
 
   /* A refused microphone used to leave a button that did nothing, silently. */

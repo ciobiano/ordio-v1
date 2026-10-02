@@ -20,7 +20,6 @@ import { CaptureSidebar } from './CaptureSidebar';
 import { useRecentSessions } from '@/hooks/session/useRecentSessions';
 import { formatDuration } from '@/components/saved-audio/formatters';
 import { captureResumeChip, captureSheet } from '@/lib/variants';
-import { UploadActionSheet } from './UploadActionSheet';
 import { deriveCapturePhase } from '@/lib/capture/phase';
 import { computeSidebarRevealPx } from './sidebarReveal';
 import type { RecordingSubPhase } from '@/lib/capture/types';
@@ -113,7 +112,6 @@ export function CaptureScreen({
 }: CaptureScreenProps) {
   const [recordingSubPhase, setRecordingSubPhase] = useState<RecordingSubPhase>('recording');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   // Restart and cancel both discard whatever's been captured so far — gated behind
   // a confirm (matching CaptureSidebar's delete-recording flow) instead of firing
@@ -342,7 +340,12 @@ export function CaptureScreen({
                 blockedReason={blockedReason}
                 onPressStart={handlePrimaryDown}
                 onPressEnd={finishPress}
-                onOpenUpload={() => setUploadOpen(true)}
+                // Straight to the browser's own picker. iOS Safari always shows
+                // its native chooser (Photo Library / Take Video / Choose File)
+                // for a file input, so a sheet of ours in front of it meant two
+                // sheets in a row asking the same question. Synchronous on
+                // purpose: the click must stay inside the tap's user gesture.
+                onOpenUpload={() => fileInputRef.current?.click()}
               />
             ) : (
               <div className="flex h-full min-h-0 flex-col">
@@ -376,8 +379,6 @@ export function CaptureScreen({
             )}
           </motion.section>
         </div>
-
-        <UploadActionSheet isOpen={uploadOpen} onClose={() => setUploadOpen(false)} fileInputRef={fileInputRef} />
 
         <RecordingSettingsSheet isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} onLocked={onLocked} />
 

@@ -99,9 +99,9 @@ export const FILE_ERROR_CODES: Record<FileValidationError, ErrorCode> = {
  * It has now caused the same bug twice. First for m4a, which was patched into
  * the copy rather than fixed at the source; then for mp3, which the copy never
  * gained — so the picker greyed out mp3 files that validateFile() accepted.
- * Both copies are gone: `UploadActionSheet` (which overwrites `input.accept` at
- * click time, so the JSX value never survived the tap) and `StudioDesk` now
- * import this.
+ * Both copies are gone: the old mobile `UploadActionSheet` (which overwrote
+ * `input.accept` at click time, so the JSX value never survived the tap) was
+ * removed in favour of the native picker, and `StudioDesk` imports this.
  */
 export const FILE_ACCEPT_ATTRIBUTE = [
   ...Array.from(ACCEPTED_MIME_TYPES),
