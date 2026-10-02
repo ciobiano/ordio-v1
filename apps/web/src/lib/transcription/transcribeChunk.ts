@@ -2,6 +2,17 @@ import type { Word } from '@Ordio/shared/schemas';
 import { InsufficientCreditsError, transcriptionErrorFor } from './insufficientCredits';
 
 /**
+ * The route trusts the filename's extension over the MIME type when it tells
+ * Whisper what format the bytes are, so the extension must match the encoding:
+ * MP3 bytes named `.wav` would reach Whisper labelled as WAV.
+ */
+function chunkExtension(blob: Blob): string {
+  if (blob.type.includes('mpeg')) return 'mp3';
+  if (blob.type.includes('wav')) return 'wav';
+  return 'webm';
+}
+
+/**
  * POST one episode chunk to the existing stateless /api/transcribe route.
  * Retries once on failure (network or 5xx); aborts propagate immediately.
  *
@@ -21,8 +32,7 @@ export async function transcribeChunk(
 ): Promise<Word[]> {
   const attempt = async (): Promise<Word[]> => {
     const formData = new FormData();
-    const ext = blob.type.includes('webm') ? 'webm' : 'wav';
-    formData.append('audio', blob, `chunk.${ext}`);
+    formData.append('audio', blob, `chunk.${chunkExtension(blob)}`);
     if (durationSec !== undefined && Number.isFinite(durationSec) && durationSec > 0) {
       formData.append('durationSec', String(durationSec));
     }

@@ -4,31 +4,81 @@ import {
   findQuietCut,
   createEnergyAccumulator,
   isSparseTranscript,
-  OPUS_CHUNK_SEC,
+  worstCaseChunkBytes,
+  CHUNK_SEC,
+  CHUNK_BITRATE_BPS,
+  CUT_SEARCH_SEC,
+  MAX_EPISODE_SEC,
   TAIL_ABSORB_SEC,
+  UPLOAD_BODY_LIMIT_BYTES,
 } from '@Ordio/engine/media/episodePlan';
 
 describe('nextWindowEnd', () => {
   it('ends a window one chunk on when plenty of episode remains', () => {
-    expect(nextWindowEnd(0, 1500, OPUS_CHUNK_SEC)).toEqual({ end: 600, isLast: false });
+    expect(nextWindowEnd(0, 1500, CHUNK_SEC)).toEqual({ end: 600, isLast: false });
   });
 
   it('folds a short leftover into the window before it', () => {
     // 600 + 60s left over: one 660s request, not a 600s one and a 60s one.
-    expect(nextWindowEnd(0, 660, OPUS_CHUNK_SEC)).toEqual({ end: 660, isLast: true });
+    expect(nextWindowEnd(0, 660, CHUNK_SEC)).toEqual({ end: 660, isLast: true });
   });
 
   it('keeps a leftover of a full TAIL_ABSORB_SEC as its own window', () => {
-    expect(nextWindowEnd(0, 600 + TAIL_ABSORB_SEC, OPUS_CHUNK_SEC)).toEqual({ end: 600, isLast: false });
+    expect(nextWindowEnd(0, 600 + TAIL_ABSORB_SEC, CHUNK_SEC)).toEqual({ end: 600, isLast: false });
   });
 
   it('treats an episode shorter than a chunk as one last window', () => {
-    expect(nextWindowEnd(0, 120, OPUS_CHUNK_SEC)).toEqual({ end: 120, isLast: true });
+    expect(nextWindowEnd(0, 120, CHUNK_SEC)).toEqual({ end: 120, isLast: true });
   });
 
   it('still reaches the end when starts drift off the chunk grid', () => {
     // Pause-aligned cuts land a few seconds early, so starts are never round.
-    expect(nextWindowEnd(1187.3, 1800, OPUS_CHUNK_SEC)).toEqual({ end: 1800, isLast: true });
+    expect(nextWindowEnd(1187.3, 1800, CHUNK_SEC)).toEqual({ end: 1800, isLast: true });
+  });
+});
+
+/**
+ * Requests a whole Episode costs when every pause-aligned cut lands at the
+ * earliest point it may — CUT_SEARCH_SEC before the nominal end.
+ */
+function worstCaseRequestCount(durationSec: number): number {
+  let start = 0;
+  let requests = 0;
+  while (start < durationSec) {
+    const { end, isLast } = nextWindowEnd(start, durationSec, CHUNK_SEC);
+    requests++;
+    start = isLast ? end : end - CUT_SEARCH_SEC;
+  }
+  return requests;
+}
+
+describe('chunk plan against the deployment limits', () => {
+  /* Vercel refuses a body over 4.5 MB before the route runs. A fifth of the
+     limit is held back for container framing, VBR overshoot and the multipart
+     envelope, none of which the bitrate figure counts. */
+  const BUDGET_BYTES = UPLOAD_BODY_LIMIT_BYTES * 0.8;
+
+  it.each(Object.entries(CHUNK_BITRATE_BPS))(
+    'keeps the largest %s chunk inside the upload body limit',
+    (_strategy, bitrateBps) => {
+      expect(worstCaseChunkBytes(bitrateBps)).toBeLessThan(BUDGET_BYTES);
+    }
+  );
+
+  it('sizes the largest chunk as a full chunk plus the absorbed tail', () => {
+    // 690s at 32 kbps = 4,000 bytes a second.
+    expect(worstCaseChunkBytes(32_000)).toBe((CHUNK_SEC + TAIL_ABSORB_SEC) * 4_000);
+  });
+
+  // Why there is no WAV fallback: 16kHz 16-bit mono PCM cannot fit a chunk.
+  it('rules out uncompressed PCM at this chunk length', () => {
+    expect(worstCaseChunkBytes(16_000 * 16)).toBeGreaterThan(UPLOAD_BODY_LIMIT_BYTES);
+  });
+
+  /* /api/transcribe allows 15 requests an hour. A 90-minute Episode must leave
+     room under that for retries, whichever codec the browser fell back to. */
+  it('fits a 90-minute Episode in ten requests even with every cut early', () => {
+    expect(worstCaseRequestCount(MAX_EPISODE_SEC)).toBeLessThanOrEqual(10);
   });
 });
 
