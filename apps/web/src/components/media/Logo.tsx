@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 import { brandLogoDot, brandLogoWord, brandLogoLockup } from '@/lib/variants';
 
 interface LogoProps {
-  size?: 'sm' | 'lg';
+  size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
 

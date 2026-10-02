@@ -796,6 +796,88 @@ select {
   }
 }
 
+/* ── Record dial ───────────────────────────────────────────
+   The needle sweeps the idle dial once every 9s. It turns about the dial's
+   centre in its own 260-unit viewBox, not the group's bounding box, which is
+   lopsided — the needle sits at 7 o'clock. */
+@keyframes dial-sweep {
+  to { transform: rotate(360deg); }
+}
+
+.dial-sweep {
+  transform-origin: 130px 130px;
+  animation: dial-sweep 9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dial-sweep {
+    animation: none;
+  }
+}
+
+/* The dark well the dial sits in: solid ink under the ticks, fading out well
+   past them so the sheet's surface shows at the edges. Sized 1.6x the dial
+   and centred on it, so it follows the dial whatever size the room allows. */
+.capture-dial-well {
+  position: absolute;
+  inset: -30%;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    var(--acid-bg-base) 0%,
+    var(--acid-bg-base) 50%,
+    color-mix(in srgb, var(--acid-bg-base) 60%, transparent) 72%,
+    transparent 100%
+  );
+}
+
+/* The idle capture screen's top: a soft light from above the screen, over
+   the space the header and resume chip sit in. Fades out as the sheet rises. */
+.capture-idle-glow {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 30%;
+  pointer-events: none;
+  background: radial-gradient(
+    90% 100% at 50% -25%,
+    color-mix(in srgb, var(--acid-text-1) 7%, transparent) 0%,
+    transparent 70%
+  );
+}
+
+/* The desk's idle window: the same light from above, falling from the top
+   left, behind the greeting. */
+.desk-capture-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    70% 60% at 20% -20%,
+    color-mix(in srgb, var(--acid-text-1) 6%, transparent) 0%,
+    transparent 70%
+  );
+}
+
+/* The desk dial's well: centred in the instrument, a little wider than the
+   dial it holds. Same stops as the phone's. */
+.desk-dial-well {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 640px;
+  height: 640px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    var(--acid-bg-base) 0%,
+    var(--acid-bg-base) 50%,
+    color-mix(in srgb, var(--acid-bg-base) 60%, transparent) 72%,
+    transparent 100%
+  );
+}
+
 /* ── Animations ────────────────────────────────────────────── */
 @keyframes fadeIn {
   from {

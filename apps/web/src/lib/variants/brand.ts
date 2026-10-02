@@ -18,6 +18,8 @@ export const brandLogoDot = cva('rounded-full bg-acid-accent shrink-0', {
   variants: {
     size: {
       sm: 'h-6 w-6',
+      /** The capture header's lockup, centred between two 44px buttons. */
+      md: 'h-4.5 w-4.5',
       lg: 'h-14 w-14',
     },
   },
@@ -28,6 +30,7 @@ export const brandLogoWord = cva('font-acid-wordmark font-extrabold text-acid-te
   variants: {
     size: {
       sm: 'text-acid-label',
+      md: 'text-lg',
       lg: 'text-acid-title',
     },
   },
@@ -38,6 +41,7 @@ export const brandLogoLockup = cva('flex items-center', {
   variants: {
     size: {
       sm: 'gap-2',
+      md: 'gap-2',
       lg: 'gap-4',
     },
   },

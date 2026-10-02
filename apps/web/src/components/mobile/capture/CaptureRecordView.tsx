@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import { deriveStatusText } from '@/lib/capture/phase';
 import type { CapturePhase } from '@/lib/capture/types';
 import { formatRecordClock } from '@/lib/capture/recordClock';
+import { useLevelHistory, useTakeClock } from '@/hooks/recording/useTakeMeters';
 
 interface CaptureRecordViewProps {
   phase: Extract<CapturePhase, 'recording' | 'paused' | 'ready'>;
@@ -17,8 +17,6 @@ interface CaptureRecordViewProps {
 const WAVE_BARS = 34;
 /** Empty slots to the right of the playhead — the take has not reached them yet. */
 const WAVE_AHEAD = 14;
-const WAVE_SAMPLE_MS = 90;
-const TICK_MS = 50;
 
 const STATUS_LINE: Record<ReturnType<typeof deriveStatusText>['kind'], string> = {
   idle: '',
@@ -28,50 +26,6 @@ const STATUS_LINE: Record<ReturnType<typeof deriveStatusText>['kind'], string> =
   'voice-detected': 'Recording',
   ready: 'Ready to process',
 };
-
-/**
- * Elapsed recording time. Counts only while recording: pausing freezes it,
- * resuming continues from where it stopped, and it survives into `ready` so
- * the finished length stays on screen.
- */
-function useTakeClock(phase: CaptureRecordViewProps['phase']) {
-  const [elapsedMs, setElapsedMs] = useState(0);
-  const bankedRef = useRef(0);
-
-  useEffect(() => {
-    if (phase !== 'recording') return;
-    const startedAt = Date.now();
-    const timer = setInterval(() => setElapsedMs(bankedRef.current + Date.now() - startedAt), TICK_MS);
-    return () => {
-      clearInterval(timer);
-      bankedRef.current += Date.now() - startedAt;
-      setElapsedMs(bankedRef.current);
-    };
-  }, [phase]);
-
-  return elapsedMs;
-}
-
-/**
- * A rolling history of input level — one bar per sample, oldest on the left.
- * Samples only while recording, so a paused take shows a frozen wave rather
- * than a flat line that would read as "the mic died".
- */
-function useLevelHistory(phase: CaptureRecordViewProps['phase'], audioLevel: number) {
-  const levelRef = useRef(audioLevel);
-  levelRef.current = audioLevel;
-  const [history, setHistory] = useState<number[]>(() => Array(WAVE_BARS).fill(0));
-
-  useEffect(() => {
-    if (phase !== 'recording') return;
-    const timer = setInterval(() => {
-      setHistory((prev) => [...prev.slice(1), Math.min(1, Math.max(0, levelRef.current))]);
-    }, WAVE_SAMPLE_MS);
-    return () => clearInterval(timer);
-  }, [phase]);
-
-  return history;
-}
 
 /**
  * The record screen body: clock, live waveform and the running transcript.
@@ -90,7 +44,7 @@ export function CaptureRecordView({
   interimCaptionText,
 }: CaptureRecordViewProps) {
   const elapsedMs = useTakeClock(phase);
-  const history = useLevelHistory(phase, audioLevel);
+  const history = useLevelHistory(phase, audioLevel, WAVE_BARS);
   const clock = formatRecordClock(elapsedMs);
   const status = deriveStatusText({ phase, audioLevel, isSpeaking });
 
