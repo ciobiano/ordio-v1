@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { CaptureScreen } from '@/components/mobile/capture/CaptureScreen';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { CaptureScreen, idleSheetOffsetPx } from '@/components/mobile/capture/CaptureScreen';
 
 vi.mock('next/dynamic', () => ({
   default: () => () => null,
@@ -62,5 +62,57 @@ describe('CaptureScreen sidebar swipe zones', () => {
     render(<CaptureScreen {...baseProps} />);
     expect(screen.getByLabelText('Open recordings by swiping')).toBeInTheDocument();
     expect(screen.queryByLabelText('Close recordings')).not.toBeInTheDocument();
+  });
+});
+
+describe('CaptureScreen idle dial', () => {
+  it('starts a take when the dial is pressed', () => {
+    const onStartRecording = vi.fn();
+    render(<CaptureScreen {...baseProps} onStartRecording={onStartRecording} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Start recording' }));
+    expect(onStartRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a take from the keyboard, which only ever sends click', () => {
+    const onStartRecording = vi.fn();
+    render(<CaptureScreen {...baseProps} onStartRecording={onStartRecording} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start recording' }), { detail: 0 });
+    expect(onStartRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers upload on the idle sheet itself', () => {
+    render(<CaptureScreen {...baseProps} />);
+    expect(screen.getByRole('button', { name: 'Upload a file' })).toBeInTheDocument();
+  });
+
+  /* A refused microphone used to leave a button that did nothing, silently. */
+  it('says why it cannot record when the microphone was refused', () => {
+    const onStartRecording = vi.fn();
+    render(<CaptureScreen {...baseProps} micDenied onStartRecording={onStartRecording} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(/cannot reach your microphone/i);
+    expect(screen.getByRole('button', { name: 'Start recording' })).toBeDisabled();
+  });
+
+  it('shows the reason a start failed', () => {
+    render(<CaptureScreen {...baseProps} startError="Your microphone is in use by another app." />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Your microphone is in use by another app.');
+  });
+
+  it('swaps the dial for the record dock once a take is running', () => {
+    render(<CaptureScreen {...baseProps} currentState="recording" />);
+    expect(screen.queryByRole('button', { name: 'Start recording' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop and review recording' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause recording' })).toBeInTheDocument();
+  });
+});
+
+describe('idleSheetOffsetPx', () => {
+  it('rests the sheet at 30% of the screen, less the overlap, below the header', () => {
+    // 664 * 0.3 = 199.2 -> 199; 199 - 26 - 64 = 109
+    expect(idleSheetOffsetPx(664)).toBe(109);
+  });
+
+  it('never pushes the sheet above the header on a tiny screen', () => {
+    expect(idleSheetOffsetPx(200)).toBe(0);
   });
 });

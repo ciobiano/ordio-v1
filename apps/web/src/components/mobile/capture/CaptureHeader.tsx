@@ -3,13 +3,14 @@
 import dynamic from 'next/dynamic';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Menu01Icon, ArrowLeft01Icon, SlidersHorizontalIcon } from '@hugeicons/core-free-icons';
+import { Logo } from '@/components/media/Logo';
 import { captureNavBtn } from '@/lib/variants';
 import { cn } from '@/lib/utils';
 import type { CapturePhase } from '@/lib/capture/types';
 
 const UserAvatarButton = dynamic(() => import('@/components/mobile/auth/UserAvatarButton'), {
   ssr: false,
-  loading: () => <div className="w-8.5 h-8.5 rounded-full bg-white/10" />,
+  loading: () => <div className="h-10 w-10 rounded-full bg-acid-surface-2" />,
 });
 
 interface CaptureHeaderProps {
@@ -30,13 +31,12 @@ const PILL: Record<Exclude<CapturePhase, 'idle'>, { label: string; dot: string; 
 export function CaptureHeader({ phase, onOpenFiles, onBack, onOpenSettings }: CaptureHeaderProps) {
   if (phase === 'idle') {
     return (
-      <header className="flex h-16 shrink-0 items-center justify-between px-4">
+      <header className="relative z-10 flex h-16 shrink-0 items-center justify-between px-4">
         <button type="button" onClick={onOpenFiles} className={captureNavBtn} aria-label="Your recordings">
           <HugeiconsIcon icon={Menu01Icon} size={16} strokeWidth={2} />
         </button>
-        <div className="w-8.5 h-8.5 rounded-full">
-          <UserAvatarButton />
-        </div>
+        <Logo size="md" />
+        <UserAvatarButton />
       </header>
     );
   }
@@ -47,7 +47,7 @@ export function CaptureHeader({ phase, onOpenFiles, onBack, onOpenSettings }: Ca
   const canOpenSettings = phase === 'ready';
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between px-4">
+    <header className="relative z-10 flex h-16 shrink-0 items-center justify-between px-4">
       <button type="button" onClick={onBack} className={captureNavBtn} aria-label="Cancel and return to idle">
         <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
       </button>

@@ -1,14 +1,14 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useConvexAuth, useMutation, usePaginatedQuery } from 'convex/react';
 import { useUser, useClerk } from '@clerk/nextjs';
 import { notifyError } from '@/lib/errors/notify';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Search01Icon, PlusSignIcon, Settings01Icon } from '@hugeicons/core-free-icons';
+import { Search01Icon, SlidersHorizontalIcon } from '@hugeicons/core-free-icons';
 import { api } from '@Ordio/convex';
-import { captureGlossyBtn, sheetButton } from '@/lib/variants';
+import { captureNavBtn, sheetButton } from '@/lib/variants';
 import { formatDuration } from '@/components/saved-audio/formatters';
 import { RecordingRow } from './RecordingRow';
 import { useSwipeHint } from './useSwipeHint';
@@ -44,11 +44,12 @@ function formatRecentMeta(durationMs: number, createdAt: number): string {
 }
 
 interface CaptureSidebarProps {
-  onOpenUpload: () => void;
+  /** Mic and enhancement — they govern the next take, so they live beside the list of takes. */
+  onOpenSettings: () => void;
   onClose: () => void;
 }
 
-export function CaptureSidebar({ onOpenUpload, onClose }: CaptureSidebarProps) {
+export function CaptureSidebar({ onOpenSettings, onClose }: CaptureSidebarProps) {
   const { isAuthenticated } = useConvexAuth();
   const router = useRouter();
   const { user } = useUser();
@@ -56,10 +57,18 @@ export function CaptureSidebar({ onOpenUpload, onClose }: CaptureSidebarProps) {
   const displayName = user?.firstName ?? user?.username ?? 'Account';
   const email = user?.emailAddresses?.[0]?.emailAddress ?? '';
 
-  const { results: sessions } = usePaginatedQuery(
+  const { results: sessions, status } = usePaginatedQuery(
     api.sessions.listMySessionsPaginated,
     isAuthenticated ? {} : 'skip',
     { initialNumItems: PAGE_SIZE }
+  );
+  const loaded = isAuthenticated && status !== 'LoadingFirstPage';
+
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const shown = useMemo(
+    () => (needle ? sessions.filter((s) => s.name.toLowerCase().includes(needle)) : sessions),
+    [sessions, needle]
   );
 
   const handleSelect = (sessionId: string) => {
@@ -108,34 +117,34 @@ export function CaptureSidebar({ onOpenUpload, onClose }: CaptureSidebarProps) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-5 pt-5.5 pb-4">
-        <span className="text-2xl font-bold text-white">Recordings</span>
-        <button type="button" className={captureGlossyBtn} style={{ width: 34, height: 34 }} aria-label="Search">
-          <HugeiconsIcon icon={Search01Icon} size={18} strokeWidth={2} />
-        </button>
+      {/* Search filters the takes already loaded. It used to be a round
+          button that opened nothing. */}
+      <div className="px-4 pt-4.5">
+        <label className="flex h-11 items-center gap-2.5 rounded-[14px] bg-acid-surface-2 px-3.5 text-acid-text-3 focus-within:ring-1 focus-within:ring-acid-border-strong">
+          <HugeiconsIcon icon={Search01Icon} size={15} strokeWidth={2} aria-hidden="true" />
+          <span className="sr-only">Search clips</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search clips"
+            className="min-w-0 flex-1 border-none bg-transparent text-sm text-acid-text-1 outline-none placeholder:text-acid-text-3"
+          />
+        </label>
       </div>
 
-      <div className="px-3 pt-0.5 flex flex-col gap-0.5">
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onOpenUpload();
-          }}
-          className="flex items-center gap-4 w-full text-left border-none bg-transparent px-2 py-3 rounded-xl cursor-pointer hover:bg-white/5"
-        >
-          <span className="w-5.5 flex items-center justify-center shrink-0">
-            <HugeiconsIcon icon={PlusSignIcon} size={18} strokeWidth={2} />
-          </span>
-          <span className="text-[17px] text-white">Upload audio or video</span>
-        </button>
-      </div>
+      <span className="px-5 pt-4.5 pb-1.5 font-acid-mono text-[11px] tracking-widest text-acid-text-3">CLIPS</span>
 
-      <div className="h-px bg-white/8 mx-5 my-3.5" />
-
-      <div className="text-[15px] font-semibold text-white/50 px-5 pb-1.5">Recents</div>
       <div className="flex-1 overflow-y-auto px-2 pb-3">
-        {sessions.map((session) => (
+        {loaded && sessions.length === 0 && (
+          <p className="m-0 px-3 text-sm leading-normal text-acid-text-3">
+            No clips yet. Every take you record or upload lands here.
+          </p>
+        )}
+        {needle && shown.length === 0 && sessions.length > 0 && (
+          <p className="m-0 px-3 text-sm leading-normal text-acid-text-3">Nothing matches “{query.trim()}”.</p>
+        )}
+        {shown.map((session) => (
           <RecordingRow
             key={session.id}
             session={session}
@@ -152,14 +161,16 @@ export function CaptureSidebar({ onOpenUpload, onClose }: CaptureSidebarProps) {
         ))}
       </div>
 
-      <div className="flex items-center justify-start px-4 py-3.5 border-t border-white/8">
+      <div className="flex h-17 shrink-0 items-center gap-2 border-t border-acid-border-subtle px-4">
         <DropdownMenu>
           <DropdownMenuTrigger
-            className={captureGlossyBtn}
-            style={{ width: 44, height: 44 }}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl border-none bg-transparent py-1.5 pr-2 text-left text-acid-text-1 hover:bg-acid-surface-2"
             aria-label="Account options"
           >
-            <HugeiconsIcon icon={Settings01Icon} size={18} strokeWidth={2} />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-acid-surface-3 text-xs font-semibold" aria-hidden="true">
+              {displayName.charAt(0).toUpperCase()}
+            </span>
+            <span className="truncate text-sm font-medium">{displayName}</span>
           </DropdownMenuTrigger>
 
           <DropdownMenuContent align="start" side="top" className="w-56 p-2">
@@ -183,6 +194,18 @@ export function CaptureSidebar({ onOpenUpload, onClose }: CaptureSidebarProps) {
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onOpenSettings();
+          }}
+          className={captureNavBtn}
+          aria-label="Recording settings"
+        >
+          <HugeiconsIcon icon={SlidersHorizontalIcon} size={16} strokeWidth={2} />
+        </button>
       </div>
 
       <OrdSheet

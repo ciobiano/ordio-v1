@@ -1,7 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { motion, useDragControls } from 'framer-motion';
+import Link from 'next/link';
+import { motion, useDragControls, useReducedMotion } from 'framer-motion';
 import type { PanInfo } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, RefObject } from 'react';
@@ -14,7 +15,11 @@ import { sheetButton } from '@/lib/variants';
 import { CaptureHeader } from './CaptureHeader';
 import { CaptureStage } from './CaptureStage';
 import { CaptureDock } from './CaptureDock';
+import { CaptureIdleDial } from './CaptureIdleDial';
 import { CaptureSidebar } from './CaptureSidebar';
+import { useRecentSessions } from '@/hooks/session/useRecentSessions';
+import { formatDuration } from '@/components/saved-audio/formatters';
+import { captureResumeChip, captureSheet } from '@/lib/variants';
 import { UploadActionSheet } from './UploadActionSheet';
 import { deriveCapturePhase } from '@/lib/capture/phase';
 import { computeSidebarRevealPx } from './sidebarReveal';
@@ -26,6 +31,29 @@ const RecordingSettingsSheet = dynamic(
 );
 
 const FALLBACK_CONTAINER_PX = 440; // matches the outer container's max-w-[440px]
+const FALLBACK_CONTAINER_HEIGHT_PX = 664; // an iPhone 12 in Safari, between the bars
+
+/** The header row the sheet rises to meet while recording — `h-16`. */
+const HEADER_PX = 64;
+/** At rest the sheet's top sits at 30% of the screen, less this overlap. */
+const IDLE_SHEET_RATIO = 0.3;
+const IDLE_SHEET_OVERLAP_PX = 26;
+/** The resume chip floats this far above the resting sheet. */
+const RESUME_CHIP_GAP_PX = 52;
+
+/**
+ * The morph between idle and recording: one curve and one duration for every
+ * part that moves, so the sheet, the puck and the dock arrive together.
+ */
+const MORPH = { duration: 0.62, ease: [0.32, 0.72, 0, 1] } as const;
+
+/** Where the sheet rests while idle, measured down from the header. */
+export function idleSheetOffsetPx(containerHeightPx: number): number {
+  return Math.max(
+    0,
+    Math.round(containerHeightPx * IDLE_SHEET_RATIO) - IDLE_SHEET_OVERLAP_PX - HEADER_PX
+  );
+}
 
 // Velocity-aware spring so a release mid-drag settles from the finger's actual
 // momentum instead of restarting a fixed-duration tween (the old 0.44s tween
@@ -41,6 +69,8 @@ interface CaptureScreenProps {
   isSpeaking: boolean;
   isStarting: boolean;
   micDenied: boolean;
+  /** Why the last start failed, when it was not a permission refusal. */
+  startError?: string | null;
   canRecord: boolean;
   processingProgress: number;
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -64,6 +94,7 @@ export function CaptureScreen({
   isSpeaking,
   isStarting,
   micDenied,
+  startError = null,
   canRecord,
   processingProgress,
   fileInputRef,
@@ -99,18 +130,40 @@ export function CaptureScreen({
   const containerRef = useRef<HTMLDivElement>(null);
   const dragControls = useDragControls();
   const [revealPx, setRevealPx] = useState(() => computeSidebarRevealPx(FALLBACK_CONTAINER_PX));
+  const [containerHeight, setContainerHeight] = useState(FALLBACK_CONTAINER_HEIGHT_PX);
+  const reduceMotion = useReducedMotion();
+  const morph = reduceMotion ? { duration: 0 } : MORPH;
 
   useEffect(() => {
     const node = containerRef.current;
     if (!node) return;
-    const updateRevealPx = () => setRevealPx(computeSidebarRevealPx(node.offsetWidth));
-    updateRevealPx();
-    const observer = new ResizeObserver(updateRevealPx);
+    const measure = () => {
+      setRevealPx(computeSidebarRevealPx(node.offsetWidth));
+      // jsdom reports 0 for every box; keep the fallback rather than collapse.
+      if (node.offsetHeight > 0) setContainerHeight(node.offsetHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
 
   const phase = deriveCapturePhase({ currentState, recordingSubPhase, isPaused });
+  const isIdle = phase === 'idle';
+  const sheetOffset = idleSheetOffsetPx(containerHeight);
+  const chipOffset = sheetOffset - RESUME_CHIP_GAP_PX;
+
+  // The newest take, offered back on the idle screen. Waits for the answer:
+  // a chip that blinks in a beat after the page would read as a layout bug.
+  const recent = useRecentSessions(1);
+  const lastTake = recent.returning ? recent.sessions[0] : null;
+
+  const canPress = canRecord && !isStarting && !micDenied;
+  const blockedReason = micDenied
+    ? 'Ordio cannot reach your microphone. Allow it in your browser settings, then reload.'
+    : !canRecord
+      ? 'This browser cannot record audio. Upload a file instead.'
+      : startError;
 
   // Matches the mockup's onPrimaryDown/finishPress model: pressing down starts recording
   // immediately (no artificial hold delay — a plain tap must work), and a long hold that's
@@ -202,7 +255,7 @@ export function CaptureScreen({
           width would put row actions (e.g. swipe-to-delete) under the covering page. */}
       <div className="absolute inset-y-0 left-0 z-1 bg-[color:var(--sheet-bg)]" style={{ width: revealPx }}>
         <CaptureSidebar
-          onOpenUpload={() => setUploadOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
           onClose={closeFiles}
         />
       </div>
@@ -227,8 +280,8 @@ export function CaptureScreen({
         onDragEnd={handleSidebarDragEnd}
         animate={{
           x: filesOpen ? revealPx : 0,
-          borderTopLeftRadius: filesOpen ? 44 : 0,
-          borderBottomLeftRadius: filesOpen ? 44 : 0,
+          borderTopLeftRadius: filesOpen ? 40 : 0,
+          borderBottomLeftRadius: filesOpen ? 40 : 0,
         }}
         transition={SIDEBAR_SPRING}
         style={{
@@ -253,34 +306,76 @@ export function CaptureScreen({
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        <CaptureStage
-          phase={phase}
-          audioLevel={audioLevel}
-          isSpeaking={isSpeaking}
-          committedCaptionLines={committedCaptionLines}
-          interimCaptionText={interimCaptionText}
-          processingProgress={processingProgress}
-          takeId={takeId}
-          // Orb only wires up pointer handlers when onClick is present (see Orb.tsx) — the click
-          // itself is a no-op here since pointerdown/pointerup already handle start/finish.
-          onOrbClick={() => {}}
-          onOrbPressStart={handlePrimaryDown}
-          onOrbPressEnd={finishPress}
+        {/* A faint light falling on the top of the idle screen, from above. */}
+        <motion.div
+          aria-hidden="true"
+          className="capture-idle-glow"
+          initial={false}
+          animate={{ opacity: isIdle ? 1 : 0 }}
+          transition={morph}
         />
 
-        <CaptureDock
-          phase={phase}
-          onOpenUpload={() => setUploadOpen(true)}
-          onRecordPressStart={handlePrimaryDown}
-          onRecordPressEnd={finishPress}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onGoReady={handleGoReady}
-          onProcess={handleProcess}
-          onPause={handlePause}
-          onResume={handleResume}
-          onRestart={requestRestart}
-          onCancel={requestCancel}
-        />
+        <div className="relative min-h-0 flex-1">
+          {isIdle && lastTake && chipOffset >= 8 && (
+            <Link
+              href={`/create/export/${lastTake.id}`}
+              className={captureResumeChip}
+              style={{ top: chipOffset }}
+            >
+              <span className="truncate">
+                Resume · {lastTake.name} · {formatDuration(lastTake.durationMs)}
+              </span>
+            </Link>
+          )}
+
+          {/* The sheet: rests low with the dial on it, and rises to the header
+              as the take starts — the record screen is the same sheet, risen. */}
+          <motion.section
+            className={captureSheet}
+            initial={false}
+            animate={{ top: isIdle ? sheetOffset : 0 }}
+            transition={morph}
+          >
+            {isIdle ? (
+              <CaptureIdleDial
+                canPress={canPress}
+                blockedReason={blockedReason}
+                onPressStart={handlePrimaryDown}
+                onPressEnd={finishPress}
+                onOpenUpload={() => setUploadOpen(true)}
+              />
+            ) : (
+              <div className="flex h-full min-h-0 flex-col">
+                <motion.div
+                  className="flex min-h-0 flex-1 flex-col"
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={morph}
+                >
+                  <CaptureStage
+                    phase={phase}
+                    committedCaptionLines={committedCaptionLines}
+                    interimCaptionText={interimCaptionText}
+                    audioLevel={audioLevel}
+                    isSpeaking={isSpeaking}
+                    processingProgress={processingProgress}
+                    takeId={takeId}
+                  />
+                </motion.div>
+
+                <CaptureDock
+                  phase={phase}
+                  onGoReady={handleGoReady}
+                  onProcess={handleProcess}
+                  onPause={handlePause}
+                  onResume={handleResume}
+                  onRestart={requestRestart}
+                  onCancel={requestCancel}
+                />
+              </div>
+            )}
+          </motion.section>
+        </div>
 
         <UploadActionSheet isOpen={uploadOpen} onClose={() => setUploadOpen(false)} fileInputRef={fileInputRef} />
 

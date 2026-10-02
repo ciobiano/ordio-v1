@@ -56,33 +56,56 @@ beforeEach(() => {
 describe('CaptureSidebar', () => {
 
   it('does not render a "New recording" button', () => {
-    render(<CaptureSidebar onOpenUpload={vi.fn()} onClose={vi.fn()} />);
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
     expect(screen.queryByText('New recording')).not.toBeInTheDocument();
   });
 
   it('opens an account popover — not the recording settings sheet — from the footer trigger', () => {
-    render(<CaptureSidebar onOpenUpload={vi.fn()} onClose={vi.fn()} />);
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByLabelText('Account options'));
-    expect(screen.getByText('Ada')).toBeInTheDocument();
+    // Once on the footer trigger itself, once in the popover's header.
+    expect(screen.getAllByText('Ada')).toHaveLength(2);
     expect(screen.getByText('Manage account')).toBeInTheDocument();
     expect(screen.getByText('Sign out')).toBeInTheDocument();
   });
 
   it('signs out via the account popover', () => {
-    render(<CaptureSidebar onOpenUpload={vi.fn()} onClose={vi.fn()} />);
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByLabelText('Account options'));
     fireEvent.click(screen.getByText('Sign out'));
     expect(mockSignOut).toHaveBeenCalledTimes(1);
   });
 
+  it('opens recording settings from the footer, closing the sidebar first', () => {
+    const onOpenSettings = vi.fn();
+    const onClose = vi.fn();
+    render(<CaptureSidebar onOpenSettings={onOpenSettings} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Recording settings' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  /* The search control used to be a round button that opened nothing. */
+  it('filters the list by name as you type', () => {
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
+    const search = screen.getByPlaceholderText('Search clips');
+
+    fireEvent.change(search, { target: { value: 'morning' } });
+    expect(screen.getByText('Morning thoughts')).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'podcast' } });
+    expect(screen.queryByText('Morning thoughts')).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing matches “podcast”.')).toBeInTheDocument();
+  });
+
   it('opens a confirmation dialog when a recording row is deleted', () => {
-    render(<CaptureSidebar onOpenUpload={vi.fn()} onClose={vi.fn()} />);
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByLabelText('Delete Morning thoughts'));
     expect(screen.getByText('Delete this recording?')).toBeInTheDocument();
   });
 
   it('calls deleteSession with the correct id when the dialog is confirmed', async () => {
-    render(<CaptureSidebar onOpenUpload={vi.fn()} onClose={vi.fn()} />);
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByLabelText('Delete Morning thoughts'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
@@ -103,14 +126,14 @@ describe('CaptureSidebar', () => {
  */
 describe('CaptureSidebar rename', () => {
   function openRenameField() {
-    render(<CaptureSidebar onOpenUpload={vi.fn()} onClose={vi.fn()} />);
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByLabelText('Options for Morning thoughts'));
     fireEvent.click(screen.getByText('Rename'));
     return screen.getByLabelText('Recording name');
   }
 
   it('offers rename and delete from the row menu', () => {
-    render(<CaptureSidebar onOpenUpload={vi.fn()} onClose={vi.fn()} />);
+    render(<CaptureSidebar onOpenSettings={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByLabelText('Options for Morning thoughts'));
 
     expect(screen.getByText('Rename')).toBeInTheDocument();

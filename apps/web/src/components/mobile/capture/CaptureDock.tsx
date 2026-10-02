@@ -1,25 +1,15 @@
 'use client';
 
 import { HugeiconsIcon } from '@hugeicons/react';
-import {
-  Upload01Icon,
-  Settings01Icon,
-  PauseIcon,
-  PlayIcon,
-  RefreshIcon,
-  Cancel01Icon,
-  Mic01Icon,
-} from '@hugeicons/core-free-icons';
-import { captureCommitPill, captureRecordHero, captureRoundBtn, captureStopHero } from '@/lib/variants';
+import { motion, useReducedMotion } from 'framer-motion';
+import { PauseIcon, PlayIcon, RefreshIcon, Cancel01Icon } from '@hugeicons/core-free-icons';
+import { captureCommitPill, captureRoundBtn, captureStopHero } from '@/lib/variants';
+import { CAPTURE_PUCK_LAYOUT_ID } from './CaptureIdleDial';
 import type { ReactNode } from 'react';
 import type { CapturePhase } from '@/lib/capture/types';
 
 interface CaptureDockProps {
   phase: CapturePhase;
-  onOpenUpload: () => void;
-  onRecordPressStart: () => void;
-  onRecordPressEnd: () => void;
-  onOpenSettings: () => void;
   onGoReady: () => void;
   onProcess: () => void;
   onPause: () => void;
@@ -32,10 +22,6 @@ interface CaptureDockProps {
 
 export function CaptureDock({
   phase,
-  onOpenUpload,
-  onRecordPressStart,
-  onRecordPressEnd,
-  onOpenSettings,
   onGoReady,
   onProcess,
   onPause,
@@ -43,52 +29,8 @@ export function CaptureDock({
   onRestart,
   onCancel,
 }: CaptureDockProps) {
-  if (phase === 'idle') {
-    // Camera-app dock: record is the centered hero, upload/settings flank it as
-    // labeled icon buttons. (The old full-width "Upload audio or video" pill
-    // read as a search field next to mobile browsers' URL bars.)
-    return (
-      <div className="relative z-20 shrink-0 px-5 pt-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] short:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-end justify-center gap-10 w-full">
-          <div className="flex flex-col items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onOpenUpload}
-              className={captureRoundBtn({ tone: 'neutral', size: 'lg' })}
-              aria-label="Upload audio or video"
-            >
-              <HugeiconsIcon icon={Upload01Icon} size={18} strokeWidth={2} />
-            </button>
-            <span className="text-acid-footnote text-white/40" aria-hidden="true">Upload</span>
-          </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <button
-              type="button"
-              onPointerDown={onRecordPressStart}
-              onPointerUp={onRecordPressEnd}
-              onPointerLeave={onRecordPressEnd}
-              className={captureRecordHero}
-              aria-label="Press to record"
-            >
-              <HugeiconsIcon icon={Mic01Icon} size={26} strokeWidth={2} />
-            </button>
-            <span className="text-acid-footnote text-white/60" aria-hidden="true">Record</span>
-          </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className={captureRoundBtn({ tone: 'neutral', size: 'lg' })}
-              aria-label="Settings"
-            >
-              <HugeiconsIcon icon={Settings01Icon} size={18} strokeWidth={2} />
-            </button>
-            <span className="text-acid-footnote text-white/40" aria-hidden="true">Settings</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Idle has no dock: the dial sheet carries record and upload (CaptureIdleDial).
+  if (phase === 'idle') return null;
 
   const dockClass = 'relative z-20 shrink-0 px-5 pt-5 safe-pb-dock short:pt-3';
 
@@ -133,17 +75,28 @@ export function CaptureDock({
   return (
     <div className={dockClass}>
       <div className="flex items-center justify-between px-5">
-        <DockSlot label="Restart">
+        <DockSlot label="Restart" grow>
           <button type="button" onClick={onRestart} className={captureRoundBtn({ size: 'lg' })} aria-label="Restart take">
             <HugeiconsIcon icon={RefreshIcon} size={20} strokeWidth={2} />
           </button>
         </DockSlot>
         <DockSlot label="Stop" strong>
-          <button type="button" onClick={onGoReady} className={captureStopHero} aria-label="Stop and review recording">
-            <span className="h-7.5 w-7.5 rounded-[8px] bg-acid-error short:h-6.5 short:w-6.5" />
-          </button>
+          {/* The idle dial's puck, arrived: same layoutId, so it travels here
+              from the dial's face rather than appearing. */}
+          <motion.button
+            type="button"
+            layoutId={CAPTURE_PUCK_LAYOUT_ID}
+            onClick={onGoReady}
+            className={captureStopHero}
+            aria-label="Stop and review recording"
+          >
+            <motion.span
+              layoutId={`${CAPTURE_PUCK_LAYOUT_ID}-mark`}
+              className="h-7.5 w-7.5 rounded-[8px] bg-acid-error short:h-6.5 short:w-6.5"
+            />
+          </motion.button>
         </DockSlot>
-        <DockSlot label={isPaused ? 'Resume' : 'Pause'}>
+        <DockSlot label={isPaused ? 'Resume' : 'Pause'} grow>
           <button
             type="button"
             onClick={isPaused ? onResume : onPause}
@@ -158,13 +111,34 @@ export function CaptureDock({
   );
 }
 
-function DockSlot({ label, strong = false, children }: { label: string; strong?: boolean; children: ReactNode }) {
+interface DockSlotProps {
+  label: string;
+  strong?: boolean;
+  /**
+   * Grow out of the puck as the take starts. Restart and Pause flank Stop
+   * only once there is a take to restart or pause, so they arrive with it
+   * instead of being there already when the sheet lands.
+   */
+  grow?: boolean;
+  children: ReactNode;
+}
+
+const GROW = { duration: 0.62, ease: [0.32, 0.72, 0, 1] } as const;
+
+function DockSlot({ label, strong = false, grow = false, children }: DockSlotProps) {
+  const reduceMotion = useReducedMotion();
+  const animateIn = grow && !reduceMotion;
   return (
-    <div className="flex flex-col items-center gap-2 short:gap-1.5">
+    <motion.div
+      className="flex flex-col items-center gap-2 short:gap-1.5"
+      initial={animateIn ? { opacity: 0, scale: 0.4 } : false}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={GROW}
+    >
       {children}
       <span className={strong ? 'text-xs text-acid-text-2' : 'text-xs text-acid-text-3'} aria-hidden="true">
         {label}
       </span>
-    </div>
+    </motion.div>
   );
 }

@@ -76,6 +76,7 @@ export function MobileCaptureFlow() {
         isSpeaking={flow.isSpeaking}
         isStarting={flow.isStarting}
         micDenied={flow.micDenied}
+        startError={flow.startError}
         canRecord={flow.capabilities.canRecord}
         processingProgress={flow.processingProgress}
         fileInputRef={flow.fileInputRef}

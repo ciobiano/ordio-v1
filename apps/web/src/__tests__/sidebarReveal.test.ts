@@ -3,7 +3,7 @@ import { computeSidebarRevealPx, SIDEBAR_REVEAL_RATIO } from '@/components/mobil
 
 describe('computeSidebarRevealPx', () => {
   it('computes the reveal distance as a rounded percentage of container width', () => {
-    expect(computeSidebarRevealPx(440)).toBe(326); // 440 * 0.74 = 325.6 -> 326
+    expect(computeSidebarRevealPx(440)).toBe(361); // 440 * 0.82 = 360.8 -> 361
   });
 
   it('returns 0 for a zero-width container', () => {
