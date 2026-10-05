@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useCapabilities } from '@/hooks/recording/useCapabilities';
 
@@ -46,5 +46,32 @@ describe('useCapabilities', () => {
     const { result } = renderHook(() => useCapabilities());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(Array.isArray(result.current.warnings)).toBe(true);
+  });
+
+  describe('WebCodecs export', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('needs only a VideoEncoder, so Safari before 26 skips compatibility mode', async () => {
+      vi.stubGlobal('VideoEncoder', class {});
+      vi.stubGlobal('AudioEncoder', undefined);
+
+      const { result } = renderHook(() => useCapabilities());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.hasWebCodecs).toBe(true);
+      expect(result.current.warnings.some((w) => w.includes('compatibility mode'))).toBe(false);
+    });
+
+    it('warns about compatibility mode without a VideoEncoder', async () => {
+      vi.stubGlobal('VideoEncoder', undefined);
+
+      const { result } = renderHook(() => useCapabilities());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.hasWebCodecs).toBe(false);
+      expect(result.current.warnings.some((w) => w.includes('compatibility mode'))).toBe(true);
+    });
   });
 });

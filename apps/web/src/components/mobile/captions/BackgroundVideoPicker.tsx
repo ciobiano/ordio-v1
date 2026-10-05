@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores';
 import { BACKGROUND_LIBRARY } from '@Ordio/engine/backgrounds/backgroundLibrary';
 import { transcodeBackgroundUpload } from '@Ordio/engine/media/transcodeBackgroundUpload';
-import { hasWebCodecsSupport } from '@Ordio/engine/video';
+import { supportsVideoBackgrounds } from '@Ordio/engine/video';
 import { useFeatureGates } from '@/hooks/auth/useFeatureGates';
 import LockBadge from '@/components/ui/LockBadge';
 import type { FeatureKey } from '@/lib/featureGates';
@@ -46,11 +46,11 @@ export function BackgroundVideoPicker({ onLocked }: BackgroundVideoPickerProps) 
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const webCodecsOk = hasWebCodecsSupport();
+  const videoBackgroundsOk = supportsVideoBackgrounds();
   const selected = style.background?.type === 'video' ? style.background : null;
 
   const selectVideo = (source: 'curated' | 'custom', assetId: string) => {
-    if (!webCodecsOk) return;
+    if (!videoBackgroundsOk) return;
     if (selected?.source === source && selected.assetId === assetId) {
       // Tap again to deselect — back to the solid color
       setStyle({ background: { type: 'solid', color: style.backgroundColor } });
@@ -115,7 +115,7 @@ export function BackgroundVideoPicker({ onLocked }: BackgroundVideoPickerProps) 
 
   return (
     <div className="flex flex-col gap-2">
-      {!webCodecsOk && (
+      {!videoBackgroundsOk && (
         <span className="text-[10px] text-white/40">Not supported on this browser</span>
       )}
       <div
@@ -131,12 +131,12 @@ export function BackgroundVideoPicker({ onLocked }: BackgroundVideoPickerProps) 
               type="button"
               role="option"
               aria-selected={isSelected}
-              disabled={!webCodecsOk}
+              disabled={!videoBackgroundsOk}
               onClick={() => selectVideo('curated', asset.id)}
               className={cn(
                 TILE_CLASS,
                 isSelected ? 'border-white/80' : 'border-white/15',
-                !webCodecsOk && 'opacity-40'
+                !videoBackgroundsOk && 'opacity-40'
               )}
             >
               <Image
@@ -163,13 +163,13 @@ export function BackgroundVideoPicker({ onLocked }: BackgroundVideoPickerProps) 
               type="button"
               role="option"
               aria-selected={isSelected}
-              disabled={!webCodecsOk}
+              disabled={!videoBackgroundsOk}
               onClick={() => selectVideo('custom', asset._id)}
               className={cn(
                 TILE_CLASS,
                 'bg-white/[0.06]',
                 isSelected ? 'border-white/80' : 'border-white/15',
-                !webCodecsOk && 'opacity-40'
+                !videoBackgroundsOk && 'opacity-40'
               )}
             >
               <span className="flex h-full items-center justify-center px-1 text-[10px] text-white/70 truncate">
@@ -181,12 +181,12 @@ export function BackgroundVideoPicker({ onLocked }: BackgroundVideoPickerProps) 
         <div className="relative shrink-0">
           <button
             type="button"
-            disabled={!webCodecsOk || isUploading}
+            disabled={!videoBackgroundsOk || isUploading}
             onClick={handleUploadClick}
             className={cn(
               TILE_CLASS,
               'border-dashed border-white/25 bg-transparent text-white/60',
-              (!webCodecsOk || isUploading) && 'opacity-40'
+              (!videoBackgroundsOk || isUploading) && 'opacity-40'
             )}
             aria-label="Upload a background video"
             aria-busy={isUploading}

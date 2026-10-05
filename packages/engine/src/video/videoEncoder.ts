@@ -1,4 +1,11 @@
-import { Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource } from 'mediabunny';
+import {
+  Output,
+  Mp4OutputFormat,
+  BufferTarget,
+  CanvasSource,
+  AudioBufferSource,
+  canEncodeAudio,
+} from 'mediabunny';
 import { waveformSampler } from '@Ordio/shared/waveform';
 import { FPS } from '@Ordio/shared/time';
 import { renderFrame, type FrameOptions } from './frameRenderer';
@@ -52,6 +59,29 @@ export interface EncodeResult {
   mimeType: string;
 }
 
+const AUDIO_BITRATE = 128_000; // 128 kbps
+
+/**
+ * Make sure this browser can encode the AAC audio track.
+ *
+ * Firefox's AudioEncoder has no AAC, and Safari before 26 has no AudioEncoder
+ * at all, yet both encode H.264 in hardware. A WASM AAC encoder covers the
+ * audio so they take this path rather than ffmpeg.wasm, which measured 23x
+ * slower. It is imported only when needed, so browsers with native AAC never
+ * download it. Registering makes canEncodeAudio true, so later exports return
+ * at the first check.
+ */
+async function ensureAacEncoder(audioBuffer: AudioBuffer): Promise<void> {
+  const config = {
+    numberOfChannels: audioBuffer.numberOfChannels,
+    sampleRate: audioBuffer.sampleRate,
+    bitrate: AUDIO_BITRATE,
+  };
+  if (await canEncodeAudio('aac', config)) return;
+  const { registerAacEncoder } = await import('@mediabunny/aac-encoder');
+  registerAacEncoder();
+}
+
 /**
  * Encode canvas frames + audio into an MP4 file using Mediabunny + WebCodecs.
  *
@@ -99,6 +129,8 @@ export async function encodeVideo(options: EncodeVideoOptions): Promise<EncodeRe
   const totalFrames = Math.ceil(duration * FPS);
   const frameDuration = 1 / FPS;
 
+  await ensureAacEncoder(audioBuffer);
+
   // Set up Mediabunny output
   const target = new BufferTarget();
   const output = new Output({
@@ -116,7 +148,7 @@ export async function encodeVideo(options: EncodeVideoOptions): Promise<EncodeRe
   // Audio track
   const audioSource = new AudioBufferSource({
     codec: 'aac',
-    bitrate: 128_000, // 128 kbps
+    bitrate: AUDIO_BITRATE,
   });
   output.addAudioTrack(audioSource);
 
@@ -194,10 +226,22 @@ export async function encodeVideo(options: EncodeVideoOptions): Promise<EncodeRe
 }
 
 /**
- * Check if the browser supports WebCodecs (required for Mediabunny encoding).
+ * Whether Export can take the WebCodecs path. Only the video encoder is
+ * required: audio falls back to WASM AAC when the browser has none (see
+ * ensureAacEncoder). Without it, Export falls back to ffmpeg.wasm.
  */
 export function hasWebCodecsSupport(): boolean {
-  return (
-    typeof globalThis.VideoEncoder !== 'undefined' && typeof globalThis.AudioEncoder !== 'undefined'
-  );
+  return typeof globalThis.VideoEncoder !== 'undefined';
+}
+
+/**
+ * Whether a video Background can be composited into an Export.
+ *
+ * This keeps the gate where it stood before WASM AAC widened the WebCodecs
+ * path: browsers with a native AudioEncoder. Safari before 26 now exports
+ * through WebCodecs too, but decoding a video Background there has not been
+ * tested on a device, so it keeps the solid-colour fallback until it has.
+ */
+export function supportsVideoBackgrounds(): boolean {
+  return hasWebCodecsSupport() && typeof globalThis.AudioEncoder !== 'undefined';
 }

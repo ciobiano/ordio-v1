@@ -11,8 +11,9 @@ const NON_REASON_LOG_LINES = new Set(['Aborted()', 'Conversion failed!']);
 
 /**
  * Encode canvas frames + audio into an MP4 file using ffmpeg.wasm.
- * Fallback for browsers without WebCodecs support (no `AudioEncoder`: Safari
- * before 26, older browsers).
+ * Fallback for browsers without a WebCodecs `VideoEncoder` (Safari before
+ * 16.4). Browsers missing only AAC audio stay on WebCodecs with a WASM AAC
+ * encoder instead — this path is roughly 23x slower.
  *
  * Progress split: 0–90% = frame rendering, 90–100% = ffmpeg transcode.
  * WASM is loaded lazily on first call — zero bundle impact on the primary path.
