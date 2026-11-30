@@ -9,7 +9,7 @@ import type { Background } from '@Ordio/shared/schemas';
 import { useUIStore, useProcessingStore } from '@/stores';
 import { OrdioError, isAbortError } from '@/lib/errors/OrdioError';
 import { exportCodeFor } from '@/lib/errors/classify';
-import { encodeVideo, hasWebCodecsSupport } from '@Ordio/engine/video';
+import { encodeVideo, hasWebCodecsSupport, supportsVideoBackgrounds } from '@Ordio/engine/video';
 import { encodeVideoFFmpeg } from '@Ordio/engine/video';
 import { getCuratedBackground } from '@Ordio/engine/backgrounds/backgroundLibrary';
 import { loadCustomBackgroundImage, loadPresetBackgroundImage } from '@Ordio/engine/loaders/backgroundLoader';
@@ -17,15 +17,15 @@ import { loadCustomBackgroundImage, loadPresetBackgroundImage } from '@Ordio/eng
 /**
  * Fetch the selected video background as a Blob for export compositing.
  * Any failure returns undefined — export falls back to the solid color,
- * never a broken export. (The ffmpeg.wasm path never composites video;
- * the picker disables the option where WebCodecs is unavailable.)
+ * never a broken export. (Only browsers that pass supportsVideoBackgrounds
+ * composite video; the picker disables the option everywhere else.)
  */
 async function resolveBackgroundBlob(
   background: Background | undefined,
   convex: ConvexReactClient,
   signal: AbortSignal
 ): Promise<Blob | undefined> {
-  if (background?.type !== 'video' || !hasWebCodecsSupport()) return undefined;
+  if (background?.type !== 'video' || !supportsVideoBackgrounds()) return undefined;
   try {
     const url =
       background.source === 'curated'

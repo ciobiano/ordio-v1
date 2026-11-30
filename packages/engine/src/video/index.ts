@@ -3,6 +3,7 @@ export {
   type EncodeVideoOptions,
   type EncodeResult,
   hasWebCodecsSupport,
+  supportsVideoBackgrounds,
 } from './videoEncoder';
 export { encodeVideoFFmpeg } from './ffmpegEncoder';
 export { renderFrame, type FrameOptions } from './frameRenderer';

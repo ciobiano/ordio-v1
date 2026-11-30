@@ -62,11 +62,12 @@ export function useCapabilities(): Capabilities {
         );
       }
 
-      // WebCodecs: VideoEncoder + AudioEncoder (required for Mediabunny MP4 export)
+      // WebCodecs: VideoEncoder is all Mediabunny MP4 export needs — audio falls
+      // back to WASM AAC. Mirrors the engine's hasWebCodecsSupport, inlined so
+      // this layout-level hook doesn't pull mediabunny into its bundle.
       const hasWebCodecs =
         typeof window !== 'undefined' &&
-        typeof (window as unknown as Record<string, unknown>)['VideoEncoder'] !== 'undefined' &&
-        typeof (window as unknown as Record<string, unknown>)['AudioEncoder'] !== 'undefined';
+        typeof (window as unknown as Record<string, unknown>)['VideoEncoder'] !== 'undefined';
 
       if (!hasWebCodecs) {
         warnings.push(
